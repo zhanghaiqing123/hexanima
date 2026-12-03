@@ -291,6 +291,7 @@ abstract class MainTools extends MainRun {
         if (Tagger.supported()) { items.add(L.s("Prompt desde una imagen", "Prompt from a picture")); acts.add(this::promptFromPicture); }
         items.add(L.s("Открыть настройки из PNG", "Load settings from a PNG")); acts.add(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/png").addCategory(Intent.CATEGORY_OPENABLE), 8));
         items.add(Tr.s(this, "Time calibration", "时间校准")); acts.add(((Main) this)::calibrateDialog);
+        items.add(Tr.s(this, "Release NPU and RAM", "释放 NPU 与内存")); acts.add(((Main) this)::releaseNpu);
         items.add(L.s("Настройки", "Settings")); acts.add(() -> startActivity(new Intent(this, Settings.class)));
         items.add("Info"); acts.add(() -> startActivity(new Intent(this, Info.class)));
         popup(anchor, items.toArray(new String[0]), i -> acts.get(i).run());

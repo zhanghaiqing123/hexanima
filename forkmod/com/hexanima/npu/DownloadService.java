@@ -9,6 +9,8 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.IBinder;
 
+import java.io.File;
+
 /** 只负责让进程保持前台服务的优先级：模型下载 / 生图 / 本地 8081 接口常驻。
  *
  *  类型用 specialUse（Android 14+）而不是 dataSync：dataSync 从 Android 15 起有「每天 6 小时」的
@@ -78,6 +80,26 @@ public class DownloadService extends Service {
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
+
+    /** 从最近任务划掉时 App 可能马上被系统杀掉，来不及走 onDestroy：先让 animad 退出 */
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        stopAnima();
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
+    }
+
+    private void stopAnima() {
+        try {
+            File script = new File(getFilesDir(), "anima/anima.sh");
+            if (!script.isFile()) return;
+            ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", script.getAbsolutePath(), "stop");
+            pb.environment().put("A", new File(getFilesDir(), "anima").getPath());
+            pb.environment().put("S", new File(getFilesDir(), "sd").getPath());
+            pb.environment().put("BIN", getApplicationInfo().nativeLibraryDir);
+            pb.redirectErrorStream(true);
+            pb.start();
+        } catch (Throwable ignored) { }
+    }
 
     @Override public void onDestroy() {
         if (live == this) live = null;

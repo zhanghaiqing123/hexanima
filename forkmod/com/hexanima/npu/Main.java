@@ -109,6 +109,13 @@ public class Main extends MainEdit {
         main.env = pollSh.env = ctlSh.env = new String[]{D, new File(getFilesDir(), "sd").getPath(), BIN};
         installScript();
         startKeepAlive();   // mod: 8081 常驻前台服务 + 保活悬浮窗（如果开了）
+        new Thread(() -> {   // mod: 上次被系统杀掉时 animad 可能还占着 NPU，开机先清掉孤儿
+            try {
+                String st = su("sh " + D + "/anima.sh status", false);
+                if (st != null && st.trim().equals("loaded") && !loaded)
+                    su("sh " + D + "/anima.sh stop < /dev/null >/dev/null 2>&1", false);
+            } catch (Throwable ignored) { }
+        }, "npu-orphan").start();
         getWindow().setNavigationBarColor(CARD);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
@@ -627,6 +634,17 @@ public class Main extends MainEdit {
         ui.removeCallbacks(ramTick);
         if (trMod != null) trMod.stopEngineForGeneration();
         if (!skipSave) prefs().edit().putString("prompt", prompt.getText().toString()).putString("seed", seed.getText().toString()).putString("model", model).putInt("w", resW).putInt("h", resH).apply();   // a template just wrote its own values: keep them
+    }
+
+    @Override protected void onDestroy() {
+        try {
+            if (!busy && loaded) {          // 正常退出：把 NPU 进程也停掉，别留给下一个 App
+                loaded = false;
+                final String cmd = "sh " + D + "/anima.sh stop < /dev/null >/dev/null 2>&1";
+                new Thread(() -> su(cmd, false), "npu-stop-exit").start();
+            }
+        } catch (Throwable ignored) { }
+        super.onDestroy();
     }
 
     @Override protected void onResume() {
@@ -1524,6 +1542,24 @@ public class Main extends MainEdit {
                 keepWin = null;
             }
         } catch (Throwable ignored) { }
+    }
+
+    /** 菜单里的「释放 NPU 与内存」：停 animad（卸载模型）+ 停翻译引擎 + 丢掉大图，立即把内存还给系统 */
+    void releaseNpu() {
+        if (busy) { Toast.makeText(this, Tr.s(this, "Wait for the generation to finish", "请等当前生成结束"), Toast.LENGTH_SHORT).show(); return; }
+        Toast.makeText(this, Tr.s(this, "Releasing…", "正在释放…"), Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try { su("sh " + D + "/anima.sh stop < /dev/null >/dev/null 2>&1", false); } catch (Throwable ignored) { }
+            loaded = false;
+            if (trMod != null) trMod.stopEngineForGeneration();
+            ui.post(() -> {
+                setModelUi(false, false, "");
+                try { img.setImageDrawable(null); } catch (Throwable ignored) { }
+                lastFile = null;
+                System.gc();
+                Toast.makeText(this, Tr.s(this, "NPU and model memory released", "已释放 NPU 与模型内存"), Toast.LENGTH_SHORT).show();
+            });
+        }, "npu-release").start();
     }
 
     void acquireWake() {

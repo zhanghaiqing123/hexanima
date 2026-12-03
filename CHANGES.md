@@ -5,6 +5,9 @@
 
 | 版本 | 服务版本 | APK | sha256（完整） |
 |---|---|---|---|
+| v45 | `1.9.5-v73+api45` | `HexAnima-1.9.5-v73-localapi-v45.apk` | `bf27df42ead6724f66800e2daa21e1938085e61bace84c5406fb22b8f7510209` |
+| v44 | `1.9.5-v73+api44` | `HexAnima-1.9.5-v73-localapi-v44.apk` | `23a83d1f493388a685cf99b729192e769f99e5f254defca2c647bb7d8792e435` |
+| v43 | `1.9.5-v73+api43` | `HexAnima-1.9.5-v73-localapi-v43.apk` | `ce3b2f1ac4e682a6657ce9ddb8556cb2f38e757672f9b313f8ba59bc8f3e3b48` |
 | v42 | `1.9.5-v73+api42` | `HexAnima-1.9.5-v73-localapi-v42.apk` | `77ad128e9d5c0a9de21863ad34a1c394b62bca6f94d830351b5875ab92078ead` |
 | v38 | `1.9.5-v73+api38` | `HexAnima-1.9.5-v73-localapi-v38.apk` | `dbd3b2933627a0765535c80915b871229c3ef340266d53c28fe82f746933c48a` |
 | v37 | `1.9.5-v73+api37` | `HexAnima-1.9.5-v73-localapi-v37.apk` | `2c941e2dea9b0aa392190ec62384139b0bffe9c89cba2ff5015e15382c70441d` |
@@ -31,6 +34,42 @@
 | v4 | `1.9.5-v73+api4` | `HexAnima-1.9.5-v73-localapi-v4.apk` | `7626cb8ba45d8e4601e3987ea17eee11f9a5f46e9f1a99036c0ce7fb8c84f907` |
 | v3 | `1.9.5-v73+api3d` | `HexAnima-1.9.5-v73-localapi-v3.apk` | `d1ead0a46cbafda39a25930b4bccdebf237d15559898f9ce34a111de04063297` |
 | v2 | `1.9.5-v73+api3` | `HexAnima-1.9.5-v73-localapi-v2.apk` | `56304bb73c9959c65af37c59e512e818dfc84edc074f7b1bce3dc567fc91c3d7` |
+
+---
+
+## v45 — 2026-12-03
+
+**预览按钮字号、批量删除跳过收藏、单张可删收藏、版本号开始递增。**
+
+* 预览页底部按钮（Copy prompt 等）字号 13 → 11；
+* 「全部」页批量删除：收藏的图**跳过**而不是整体中止，提示「删除 N 张？（其中 M 张收藏会跳过）」；全是收藏时才提示去收藏页；
+* 单张预览（History 弹窗 / Viewer）删除不再限制收藏，任何一张都能删；
+* **versionCode 从 33 改为 45 并随版本递增**：apktool 把版本号放在 `apktool.yml` 的 `versionInfo`（manifest 里没有这两个属性，构建时用 `--version-code/--version-name` 注入），所以构建脚本改的是 yml；以后每版都要 +1，否则系统会把覆盖安装当"重新安装"。
+  * versionName 同步为 `1.9.5-v73-localapi-v45`，`/status` 仍是 `1.9.5-v73+api45`。
+
+---
+
+## v44 — 2026-12-03（**未发布**）
+
+**移除回收站、收藏图片保护、预览页按钮字号。**
+
+* 回收站整个去掉：`Gallery` 的 `TRASH`/`trash()/restore()/purgeOld()` 删除，删除即永久；`History` 只剩「全部 / 收藏」两个标签，批量栏和预览弹窗里的「移入回收站 / 恢复 / 永久删除」都删掉；`Viewer` 的回收站模式分支删除；`StorageActivity` 的「回收站」条目删除。
+  * 保留了 `Gallery.trashDir()` 只是为了上游 `Base` 找「原图」的代码能编译（目录空着，没有功能）。
+* **收藏保护**：在「全部」页删除（批量或单张预览）时，只要选中项里有收藏的，直接拒绝并提示「收藏的图片请到『收藏』页删除」；「收藏」页可以正常删。
+* 预览页底部按钮字号 22 → 13（`Copy prompt` 之类不再溢出、字符被截断）。
+
+---
+
+## v43 — 2026-12-03（**未发布**）
+
+**NPU/内存泄漏（退出后 animad 残留）与历史缩略图白块。**
+
+* `anima.sh` 起的是 `setsid nohup` 的独立进程，App 被划掉/杀掉时不会跟着死，一直占着 HTP session 和 7 GB 权重，导致别的 App 报 `ggml-hex: failed to open session`。现在三处兜底：
+  * `Main.onDestroy()`：正常退出时 `anima.sh stop`（后台线程）；
+  * `DownloadService.onTaskRemoved()`：从最近任务划掉时先停 animad（用 `ProcessBuilder` 直接跑脚本，等不到 onDestroy 也能清）；
+  * `Main.onCreate()`：启动时若 `anima.sh status` 是 loaded 但本地未加载 → 说明是上次残留，直接 stop。
+* 菜单「时间校准」和「设置」之间新增 **「释放 NPU 与内存」**：停 animad + 停翻译引擎 + 丢掉大图 + `System.gc()`，用于手动救急。
+* 历史缩略图：原来单线程 executor，每次 `onResume` 全量重建并重新入队、旧任务不取消，操作几次后队列积压 → 一屏白块。改为 3 线程 + 每次 `fill()` 换代（旧任务发现代次变了直接丢弃）。
 
 ---
 

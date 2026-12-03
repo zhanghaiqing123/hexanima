@@ -13,15 +13,17 @@ import java.util.Comparator;
 import java.util.List;
 import org.json.JSONObject;
 
-/** The app's own picture history: files/gallery/<ts>.png + <ts>.json (prompt, seed, size, model, time, fav). Deleted pictures move to gallery/trash for 30 days.
+/** The app's own picture history: files/gallery/<ts>.png + <ts>.json (prompt, seed, size, model, time, fav).
+ *  Delete is permanent (no trash bin). Favourites are only deletable from the Favourites tab.
  *  Nothing goes to the phone gallery until the user taps "Download". */
 final class Gallery {
     static final String AUTH = "com.hexanima.npu.gallery";
-    static final int ALL = 0, FAV = 1, TRASH = 2;
-    static final long TRASH_DAYS = 30;
+    static final int ALL = 0, FAV = 1;
 
     static File dir(Context c) { File d = new File(c.getFilesDir(), "gallery"); d.mkdirs(); return d; }
+    /** 兼容上游 Base 的「找原图」逻辑（它会在 gallery 和 trash 里找同名文件）；回收站功能本身已经移除 */
     static File trashDir(Context c) { File d = new File(dir(c), "trash"); d.mkdirs(); return d; }
+
 
     static File save(Context c, byte[] png, JSONObject meta) throws IOException {
         String base = String.valueOf(System.currentTimeMillis());
@@ -39,7 +41,7 @@ final class Gallery {
 
     /** newest first; FAV = favourites among the live pictures */
     static File[] list(Context c, int mode) {
-        File[] fs = (mode == TRASH ? trashDir(c) : dir(c)).listFiles((d, n) -> n.endsWith(".png"));
+        File[] fs = dir(c).listFiles((d, n) -> n.endsWith(".png"));
         if (fs == null) return new File[0];
         Arrays.sort(fs, Comparator.comparing(File::getName).reversed());
         if (mode != FAV) return fs;
@@ -62,22 +64,10 @@ final class Gallery {
         try { writeMeta(png, meta(png).put("fav", v)); } catch (Exception ignored) { }
     }
 
-    /** soft delete / restore: move the pair between gallery/ and gallery/trash/ */
-    static void move(File png, File to) {
-        File dst = new File(to, png.getName());
-        png.renameTo(dst); json(png).renameTo(json(dst));
-        dst.setLastModified(System.currentTimeMillis());
-    }
-    static void trash(Context c, File png) { move(png, trashDir(c)); }
-    static void restore(Context c, File png) { move(png, dir(c)); }
 
     /** permanent delete */
     static void delete(File png) { png.delete(); json(png).delete(); }
 
-    static void purgeOld(Context c) {
-        long limit = System.currentTimeMillis() - TRASH_DAYS * 86400000L;
-        for (File f : list(c, TRASH)) if (f.lastModified() < limit) delete(f);
-    }
 
     /** copy to the folder picked in Settings ("Where pictures are saved"), or into the phone gallery (Pictures/Anima) */
     static Uri export(Context c, File png) throws IOException {

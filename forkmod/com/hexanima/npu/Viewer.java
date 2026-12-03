@@ -30,7 +30,7 @@ import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 /** Full-screen picture viewer: swipe left/right between the pictures of the list it was opened with, pinch / double-tap to zoom, tap to hide the bars.
- *  Actions: download, share, favourite, reuse settings (when opened from History), move to trash / restore / delete forever. */
+ *  Actions: download, share, favourite, reuse settings (when opened from History), delete (permanent; favourites only from the Favourites tab). */
 public class Viewer extends Base {
     static final int REQ = 11;
     final List<File> files = new ArrayList<>();
@@ -100,8 +100,8 @@ public class Viewer extends Base {
         b.setImageTintList(on ? null : android.content.res.ColorStateList.valueOf(Color.WHITE));
     }
 
-    Button act(String s, Runnable r) { final boolean trash = mode == Gallery.TRASH;
-        Button b = button(s, 0x33FFFFFF, Color.WHITE); b.setTextSize(trash ? 13 : 22); b.setAllCaps(false); b.setPadding(0, 0, 0, 0); b.setOnClickListener(v -> r.run());
+    Button act(String s, Runnable r) {
+        Button b = button(s, 0x33FFFFFF, Color.WHITE); b.setTextSize(11); b.setAllCaps(false); b.setPadding(0, 0, 0, 0); b.setOnClickListener(v -> r.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1); lp.setMargins(dp(3), 0, dp(3), 0); actions.addView(b, lp); return b;
     }
 
@@ -113,11 +113,6 @@ public class Viewer extends Base {
         info.setText(m.optString("model", "") + "  ·  " + m.optInt("w") + "×" + m.optInt("h") + "  ·  seed " + m.optString("seed") + "\n" + when + (m.has("sec") ? L.f("  ·  %.1f с", "  ·  %.1f s", m.optDouble("sec")) : "") + Gallery.stageText(m));
         prompt.setText(m.optString("prompt"));
         actions.removeAllViews(); favB = null;
-        if (mode == Gallery.TRASH) {
-            act(L.s("Восстановить", "Restore"), () -> { Gallery.restore(this, f); removeCurrent(); });
-            act(L.s("Удалить навсегда", "Delete forever"), () -> builder().setMessage(L.s("Удалить навсегда?", "Delete forever?")).setPositiveButton(L.s("Да", "Yes"), (x, y) -> { Gallery.delete(f); removeCurrent(); }).setNegativeButton(L.s("Отмена", "Cancel"), null).show());
-            return;
-        }
         ico("ic_download", () -> { try { Gallery.export(this, f); Toast.makeText(this, Gallery.savedMsg(this), Toast.LENGTH_SHORT).show(); } catch (Exception e) { Toast.makeText(this, e.toString(), Toast.LENGTH_LONG).show(); } });
         ico("ic_share", () -> Gallery.share(this, f));
         if (!m.optString("prompt").isEmpty()) act(L.s("Copiar prompt", "Copy prompt"), () -> prompt.performClick());
@@ -126,7 +121,7 @@ public class Viewer extends Base {
         favB = ico("ic_star_off", () -> { boolean nv = !Gallery.fav(f); Gallery.setFav(f, nv); setFav(favB, nv); changed = true; }); setFav(favB, Gallery.fav(f));
         if (originalOf(f) != null) act("⇆", () -> showBeforeAfter(f));   // an edit, an enlarged or a corrected picture: slide between it and the one it came from
         if (reuse) ico("ic_refresh", () -> { setResult(RESULT_OK, new Intent().putExtra("prompt", m.optString("prompt")).putExtra("seed", m.optString("seed")).putExtra("w", m.optInt("w", 512)).putExtra("h", m.optInt("h", 768))); finish(); });
-        ico("ic_delete", () -> { Gallery.trash(this, f); removeCurrent(); });
+        ico("ic_delete", () -> { Gallery.delete(f); removeCurrent(); });
     }
 
     @Override protected void onActivityResult(int req, int res, Intent d) {
